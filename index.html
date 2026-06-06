@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ModelProb — Modelado Probabilístico de Variables Continuas</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+
+  <!-- Chart.js v4 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+
+  <!-- Papa Parse -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ═══════════════ HEADER ═══════════════ -->
+  <header class="app-header">
+    <div class="header-brand">
+      <span class="brand-icon">∫</span>
+      <div>
+        <h1 class="brand-title">ModelProb</h1>
+        <p class="brand-sub">Modelado Probabilístico · Variables Continuas</p>
+      </div>
+    </div>
+    <nav class="mode-tabs">
+      <button class="tab-btn active" data-mode="simulation" onclick="switchMode('simulation')">
+        <span class="tab-icon">◈</span> C8 · Simulación
+      </button>
+      <button class="tab-btn" data-mode="modeling" onclick="switchMode('modeling')">
+        <span class="tab-icon">◉</span> C9 · Modelado de Datos
+      </button>
+    </nav>
+  </header>
+
+  <!-- ═══════════════ MAIN LAYOUT ═══════════════ -->
+  <main class="app-body">
+
+    <!-- ────── PANEL IZQUIERDO ────── -->
+    <aside class="control-panel">
+
+      <!-- ══ MODO SIMULACIÓN ══ -->
+      <section id="panel-simulation" class="panel-section active">
+        <div class="panel-label">DISTRIBUCIÓN</div>
+
+        <div class="form-group">
+          <label class="field-label">Tipo de distribución</label>
+          <select id="dist-select" class="select-field" onchange="onDistChange()">
+            <option value="uniform">Uniforme</option>
+            <option value="triangular">Triangular</option>
+            <option value="linear">Lineal (Creciente / Decreciente)</option>
+            <option value="piecewise">Por Partes (Mixta)</option>
+            <option value="normal">Normal</option>
+          </select>
+        </div>
+
+        <!-- Parámetros dinámicos -->
+        <div id="params-container" class="params-grid"></div>
+
+        <div class="divider"></div>
+        <div class="panel-label">PROBABILIDAD</div>
+
+        <div class="form-group">
+          <label class="field-label">Tipo de intervalo</label>
+          <div class="radio-group" id="interval-type">
+            <label class="radio-item">
+              <input type="radio" name="itype" value="less" checked onchange="updateChart()">
+              <span>P(X &lt; x)</span>
+            </label>
+            <label class="radio-item">
+              <input type="radio" name="itype" value="greater" onchange="updateChart()">
+              <span>P(X &gt; x)</span>
+            </label>
+            <label class="radio-item">
+              <input type="radio" name="itype" value="between" onchange="updateChart()">
+              <span>P(a &lt; X &lt; b)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="prob-inputs" class="params-grid"></div>
+
+        <div class="result-box">
+          <span class="result-label">Resultado</span>
+          <span class="result-value" id="prob-result">—</span>
+        </div>
+
+        <div class="formula-box" id="formula-box">
+          <span class="formula-label">MODELO ACTIVO</span>
+          <span id="formula-text" class="formula-text">f(x) = —</span>
+        </div>
+      </section>
+
+      <!-- ══ MODO MODELADO ══ -->
+      <section id="panel-modeling" class="panel-section">
+        <div class="panel-label">DATOS CSV</div>
+
+        <div class="upload-zone" onclick="document.getElementById('csv-file').click()">
+          <div class="upload-icon">↑</div>
+          <p class="upload-text">Haz clic para cargar un archivo CSV</p>
+          <p class="upload-hint">Se leerá la primera columna numérica</p>
+          <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="loadCSV(event)">
+        </div>
+
+        <div id="stats-box" class="stats-grid" style="display:none">
+          <div class="panel-label" style="grid-column:1/-1;margin-top:12px">ESTADÍSTICOS MUESTRALES</div>
+          <div class="stat-item"><span class="stat-key">n</span><span class="stat-val" id="st-n">—</span></div>
+          <div class="stat-item"><span class="stat-key">Mín</span><span class="stat-val" id="st-min">—</span></div>
+          <div class="stat-item"><span class="stat-key">Máx</span><span class="stat-val" id="st-max">—</span></div>
+          <div class="stat-item"><span class="stat-key">Media</span><span class="stat-val" id="st-mean">—</span></div>
+          <div class="stat-item"><span class="stat-key">Var</span><span class="stat-val" id="st-var">—</span></div>
+          <div class="stat-item"><span class="stat-key">DE</span><span class="stat-val" id="st-std">—</span></div>
+        </div>
+
+        <div id="model-select-wrap" style="display:none">
+          <div class="divider"></div>
+          <div class="panel-label">MODELO AJUSTADO</div>
+          <div class="form-group">
+            <label class="field-label">Distribución a superponer</label>
+            <select id="model-select" class="select-field" onchange="onModelChange()">
+              <option value="uniform">Uniforme</option>
+              <option value="triangular">Triangular</option>
+              <option value="linear">Lineal</option>
+              <option value="piecewise">Por Partes</option>
+              <option value="normal" selected>Normal</option>
+            </select>
+          </div>
+          <div id="model-params-info" class="model-params-info"></div>
+        </div>
+
+        <div id="mse-box" class="mse-box" style="display:none">
+          <div class="panel-label">DIAGNÓSTICO DE AJUSTE</div>
+          <div class="mse-value-row">
+            <span class="mse-label">MSE</span>
+            <span class="mse-val" id="mse-value">—</span>
+          </div>
+          <p id="mse-diagnosis" class="mse-text">—</p>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- ────── ÁREA DE VISUALIZACIÓN ────── -->
+    <section class="chart-area">
+      <div class="chart-header">
+        <div>
+          <h2 class="chart-title" id="chart-title">Distribución Uniforme</h2>
+          <p class="chart-subtitle" id="chart-subtitle">Función de Densidad de Probabilidad</p>
+        </div>
+        <div class="chart-legend" id="chart-legend"></div>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="main-chart"></canvas>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ═══════════════ AI DEVELOPMENT RECORD ═══════════════ -->
+  <footer class="ai-record-section">
+    <div class="ai-record-inner">
+      <div class="ai-record-header">
+        <span class="ai-icon">⟨/⟩</span>
+        <div>
+          <h3 class="ai-record-title">AI Development Record &amp; Conversational Links</h3>
+          <p class="ai-record-sub">Registro de conversaciones de IA utilizadas en el desarrollo de este proyecto — Rúbrica del Colegio</p>
+        </div>
+      </div>
+      <div class="ai-links-grid">
+        <div class="ai-link-item">
+          <span class="ai-link-num">01</span>
+          <div class="ai-link-content">
+            <p class="ai-link-label">Conversación — Diseño y estructura del dashboard (Gemini)</p>
+            <a href="https://g.co/gemini/share/0b99bb1fd051" class="ai-link-url" id="link-1" target="_blank" rel="noopener">https://g.co/gemini/share/0b99bb1fd051</a>
+          </div>
+        </div>
+        <div class="ai-link-item">
+          <span class="ai-link-num">02</span>
+          <div class="ai-link-content">
+            <p class="ai-link-label">Conversación — Implementación de distribuciones (C8)</p>
+            <a href="#" class="ai-link-url" id="link-2">[ insertar enlace aquí ]</a>
+          </div>
+        </div>
+        <div class="ai-link-item">
+          <span class="ai-link-num">03</span>
+          <div class="ai-link-content">
+            <p class="ai-link-label">Conversación — Modelado y ajuste de datos CSV (C9)</p>
+            <a href="#" class="ai-link-url" id="link-3">[ insertar enlace aquí ]</a>
+          </div>
+        </div>
+        <div class="ai-link-item">
+          <span class="ai-link-num">04</span>
+          <div class="ai-link-content">
+            <p class="ai-link-label">Conversación — Diagnóstico MSE y visualización</p>
+            <a href="#" class="ai-link-url" id="link-4">[ insertar enlace aquí ]</a>
+          </div>
+        </div>
+        <div class="ai-link-item">
+          <span class="ai-link-num">05</span>
+          <div class="ai-link-content">
+            <p class="ai-link-label">Conversación adicional</p>
+            <a href="#" class="ai-link-url" id="link-5">[ insertar enlace aquí ]</a>
+          </div>
+        </div>
+        <div class="ai-link-item">
+          <span class="ai-link-num">06</span>
+          <div class="ai-link-content">
+            <p class="ai-link-label">Conversación adicional</p>
+            <a href="#" class="ai-link-url" id="link-6">[ insertar enlace aquí ]</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
